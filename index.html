@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grand Canonical Generators</title>
+  <meta name="description" content="Grand Canonical Generators extend Boltzmann generators to the grand canonical ensemble.">
+  <meta property="og:title" content="Grand Canonical Generators">
+  <meta property="og:description" content="Boltzmann generators for open systems with variable particle number.">
+  <meta property="og:image" content="https://burgerandreas.github.io/grand-canonical-generators/assets/gcg_coulomb_merged_beta5.png">
+  <meta property="og:type" content="article">
+  <link rel="icon" href="assets/favicon.ico">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    window.MathJax = { tex: { displayMath: [['\\[', '\\]']], inlineMath: [['\\(', '\\)']] } };
+  </script>
+  <script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+</head>
+<body>
+
+<header class="hero">
+  <h1>Grand Canonical Generators</h1>
+  <!-- <p class="subtitle">Extending Boltzmann Generators to the Grand Canonical Ensemble</p> -->
+  <p class="authors">
+    <a href="https://www.andreas-burger.com/">Andreas Burger</a>,
+    <a href="https://maltefranke.github.io/">Malte Franke</a>,
+    <a href="https://github.com/LukaMucko">Luka Mucko</a>,
+    <a href="https://dcl.ethz.ch/">Kjell Jorner</a>,
+    <a href="https://www.matter.toronto.edu/basic-content-page/about-alan">Alan Aspuru-Guzik</a>
+  </p>
+  <!-- <p class="venue">SimBioChem Workshop, NeurIPS 2026</p> -->
+  <p class="venue"> </p>
+  <div class="buttons">
+    <a class="btn" href="https://arxiv.org/abs/2610.00683">Paper (arXiv)</a>
+    <!-- <a class="btn" href="https://arxiv.org/pdf/2610.00683">PDF</a> -->
+    <a class="btn disabled" title="Coming soon">Code (soon)</a>
+  </div>
+  <p class="tldr"><b>TL;DR.</b> We extend Boltzmann generators to the grand canonical ensemble. 
+    <!-- <br>
+    We train on GCMC data at a few chemical potentials, then generate configurations at new ones. -->
+  </p>
+</header>
+
+<main>
+
+<section>
+  <video controls autoplay muted loop playsinline preload="metadata" poster="assets/gcg_coulomb_merged_beta5.png">
+    <source src="assets/gcg_coulomb_merged_beta5_staged.mp4" type="video/mp4">
+  </video>
+  <p class="caption">GCG samples the &mu;VT ensemble: a distribution over particle number N and geometry X, given the chemical potential &mu;.</p>
+</section>
+
+<!-- <section>
+  <h2>Abstract</h2>
+  <p>
+    We introduce Grand Canonical Generators (GCG), a generative framework that extends Boltzmann generators to the grand canonical ensemble.
+    We present two designs. The first conditions a variable-size generative model on the chemical potential, and samples particle number and configuration jointly.
+    The second factorizes the grand canonical distribution into a particle-number distribution and the corresponding canonical Boltzmann density.
+    This factorized formulation can use any existing Boltzmann generator for the canonical component.
+    It encodes the known linear chemical-potential dependence analytically.
+    It yields a tractable likelihood that supports self-normalized importance sampling (SNIS).
+    Empirically, GCG accurately reproduces grand canonical observables on a Lennard-Jones fluid and methane adsorption in a zeolite.
+    It generalizes across chemical potentials, and its samples can be corrected with SNIS and grand canonical Monte Carlo.
+  </p>
+</section> -->
+
+<section>
+  <h2>Why open systems are hard</h2>
+  <p>
+    Many systems involve particles entering and leaving the system. Examples include carbon capture in porous materials and hydration of protein pockets.
+  </p>
+  <p>
+    These open systems are described by the grand canonical (&mu;VT) ensemble, a distribution over the particle number N and the coordinates X:
+  </p>
+  \[
+    \pi(N,X\mid\beta,\mu,c)=\frac{\gamma_\mu(N,X;c)}{\Xi},\qquad
+    \gamma_\mu(N,X;c)=\frac{e^{-\beta U_N(X;c)+\beta\mu N}}{N!\,\Lambda^{3N}},
+  \]
+  <p>
+    &Xi; is the intractable grand canonical partition function, U<sub>N</sub> is the potential energy, and c is the context (for example, the porous material).
+  </p>
+  <div class="cols">
+    <div class="card">
+      <h3>GCMC is slow</h3>
+      <p>Insertion and deletion moves often overlap existing particles. Acceptance is low and correlation times are long. </p>
+    </div>
+    <div class="card">
+      <h3>Boltzmann generators fix N</h3>
+      <p>They can draw independent samples rapidly, but only for a fixed N (the canonical ensemble).</p>
+      \[ \pi(X\mid N)=\frac{e^{-\beta U_N(X)}}{Z_N} \]
+    </div>
+  </div>
+  <!-- <p>
+    A grand canonical sampler needs three properties:
+  </p>
+  <ol>
+    <li>A variable-size generative model.</li>
+    <li>A particle-number distribution that respects the chemical-potential dependence. The probability of each N shifts exponentially with &mu;, so the sampler must learn free-energy differences between particle numbers.</li>
+    <li>A tractable joint likelihood for inference-time correction.</li> -->
+  </ol>
+</section>
+
+<section>
+  <h2>Two designs</h2>
+  We train on GCMC data at a few chemical potentials, then generate configurations at new ones.
+  <figure>
+    <img src="assets/gcg_two_constructions.svg" alt="Joint GCG and Factorized GCG.">
+  </figure>
+  <div class="cols">
+    <div class="card joint">
+      <h3>1. Joint GCG</h3>
+      <p>One variable-size generative process models (N, X) together and is conditioned on &mu;.</p>
+      \[ q_\theta(N,X\mid\mu) \]
+      <p>It is variable-size, but must learn the &mu; dependence from data. It has no tractable likelihood.</p>
+    </div>
+    <div class="card fact">
+      <h3>2. Factorized GCG</h3>
+      <p>A particle-number model feeds a conditional Boltzmann generator.</p>
+      \[ q(N,X\mid\mu)=q_\phi(N\mid\mu)\;q_\theta(X\mid N) \]
+      <p>It is variable-size, encodes the &mu; dependence analytically, and has a tractable likelihood.</p>
+    </div>
+  </div>
+
+  <h3>Why the factorization helps</h3>
+  <p>The grand canonical distribution splits into a particle-number part and a canonical part:</p>
+  \[
+    \pi(N,X\mid\mu)=\underbrace{\pi(N\mid\mu)}_{\propto\, e^{\beta\mu N} Z_N/(N!\,\Lambda^{3N})}\;\underbrace{\pi(X\mid N)}_{\text{canonical, independent of }\mu}
+  \]
+  <ol>
+    <li><b>Any Boltzmann generator.</b> The configuration part q<sub>&theta;</sub>(X | N) can use any architecture that conditions on N.</li>
+    <li><b>Known dependence is analytic.</b> We hard-code the tilt and the factorial. The network learns only the residual, which holds the ratios of canonical partition functions Z<sub>N</sub>:
+      \[ \log q_\phi(N\mid\mu)=\beta\mu N-\log N!+r_\phi(N)-\log C(\mu) \]
+      Because r<sub>&phi;</sub> does not depend on &mu;, the model transfers to unseen chemical potentials.</li>
+    <li><b>Tractable joint likelihood.</b> The product q<sub>&phi;</sub>(N | &mu;) q<sub>&theta;</sub>(X | N) is a normalized density. It supports self-normalized importance sampling (SNIS) for inference-time correction.</li>
+  </ol>
+  <p>
+    Samples from either design can also start GCMC chains. This needs no likelihood.
+  </p>
+</section>
+
+<section>
+  <h2>Results</h2>
+
+  <h3>Lennard-Jones fluid</h3>
+  <p>
+    Both GCG variants learn the correct radial distribution function and the energy distribution.
+    Naively using an existing variable size model made for molecular design instead of sampling, Morph, overestimates the energy.
+  </p>
+  <figure>
+    <img src="assets/figure2_11f_original_alpha0.7.png" alt="Lennard-Jones ensemble results.">
+    <!-- <figcaption>Curves and bands show the mean and range over three training seeds.</figcaption> -->
+  </figure>
+
+  <h3>Generalization across chemical potentials</h3>
+  <p>
+    Using the Factorized GCG, we can hard-code known terms analytically and improve transfer to unseen chemical potentials.
+  </p>
+  <figure>
+    <img src="assets/lj_N_mu_transfer_mean.png" alt="Particle-number transfer to unseen chemical potentials.">
+    <!-- <figcaption>Mean particle number at training, held-out, and extrapolation chemical potentials.</figcaption> -->
+  </figure>
+
+  <h3>Inference-time correction</h3>
+  <p>
+    The joint likelihood gives self-normalized importance weights for each generated state:
+  </p>
+  \[ w(N,X)=\frac{\gamma_\mu(N,X;c)}{q_\phi(N\mid\mu)\,q_\theta(X\mid N)},\qquad
+  \langle O\rangle\approx\frac{\sum_i w_i\,O(N_i,X_i)}{\sum_i w_i} \]
+  <p>
+    <b>Stratification.</b> To reduce variance, we draw a fixed number of configurations for each particle number N, instead of sampling N at random.
+    This keeps coverage across all relevant particle numbers.
+  </p>
+  <ul>
+    <li><b>Conditional SNIS</b> reweights the configurations at each fixed N. It uses the canonical weights below. It keeps the learned q<sub>&phi;</sub>(N | &mu;).
+      \[ w(X\mid N)=\frac{e^{-\beta U_N(X;c)}}{q_\theta(X\mid N)} \]</li>
+    <li><b>GC-SNIS</b> also corrects the particle-number probabilities. It uses the full weights w(N, X) above.</li>
+  </ul>
+  <p>
+  </p>
+
+  <figure>
+    <img src="assets/lj_t1p5_smooth_8x768_100k_snis_gcmc_combined.svg" alt="Inference-time correction of Factorized GCG on LJ with SNIS and GCMC.">
+    <figcaption>Inference-time correction of Factorized GCG on LJ with SNIS (top) and GCMC (bottom).</figcaption>
+  </figure>
+
+  <h3>Methane adsorption in MFI zeolite</h3>
+  <p>
+    In a realistic application, Factorized GCG learns the correct distribution of methane molecules in the zeolite.
+  </p>
+  <figure>
+    <picture>
+      <source srcset="assets/figure4_zeolite_rendering_occupancy_graphs_colours4_rows_log.webp" type="image/webp">
+      <img src="assets/figure4_zeolite_rendering_occupancy_graphs_colours4_rows_log.png" alt="Methane adsorption in MFI zeolite.">
+    </picture>
+    <!-- <figcaption>Factorized GCG learns the correct distribution of methane molecules in the zeolite.</figcaption> -->
+  </figure>
+</section>
+
+<section>
+  <!-- <h2>GCMC vs. GCG in motion</h2> -->
+  <video controls autoplay muted loop playsinline preload="metadata">
+    <source src="assets/mfi_methane_100bar_gcmc_vs_gcg_acf_lag200.mp4" type="video/mp4">
+  </video>
+  <p class="caption">GCMC moves in small steps, so its samples stay correlated. GCG generates independent configurations.</p>
+</section>
+
+<section>
+  <h2>Future work</h2>
+  <ol>
+    <li>Make GCG transferable across systems, to amortize the cost of data collection.</li>
+    <li>Use energy-based training to reduce the need for training data. These methods are also called diffusion samplers or neural samplers.</li>
+    <li>Use likelihood flow maps for fast SNIS.</li>
+    <li>Try autoregressive models. They have variable size and tractable likelihoods.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>Citation</h2>
+  <p>
+    <button id="copy" type="button">Copy BibTeX</button>
+  </p>
+  <pre id="bibtex">@article{burger2026grand,
+  title   = {Grand Canonical Generators},
+  author  = {Burger, Andreas and Franke, Malte and Mucko, Luka and Jorner, Kjell and Aspuru-Guzik, Alan},
+  journal = {arXiv preprint arXiv:2610.00683},
+  year    = {2026},
+  url     = {https://arxiv.org/abs/2610.00683}
+}</pre>
+</section>
+
+</main>
+
+<footer>
+  <p>Website template inspired by the Nerfies project page.</p>
+</footer>
+
+<script>
+  // Play each video while it is visible. Pause it when it scrolls out of view.
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((e) => (e.isIntersecting ? e.target.play() : e.target.pause()));
+  }, { threshold: 0.4 });
+  document.querySelectorAll("video").forEach((v) => io.observe(v));
+  document.getElementById("copy").addEventListener("click", function () {
+    navigator.clipboard.writeText(document.getElementById("bibtex").innerText);
+    this.textContent = "Copied";
+    setTimeout(() => (this.textContent = "Copy BibTeX"), 1500);
+  });
+</script>
+</body>
+</html>
